@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>藍鯨大探索 | 國小 3D 生物與英語雙語教材</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 UMD with automatic CDN fallback -->
+  <script>
+    (function loadThree() {
+      const cdns = [
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+        'https://unpkg.com/three@0.128.0/build/three.min.js'
+      ];
+      let idx = 0;
+      function tryNext() {
+        if (idx >= cdns.length) { window.__threeFailed = true; return; }
+        const s = document.createElement('script');
+        s.src = cdns[idx++];
+        s.async = false;
+        s.onerror = tryNext;
+        document.head.appendChild(s);
+      }
+      tryNext();
+    })();
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 20%, #0ea5e9 0%, #0369a1 38%, #0c4a6e 72%, #082f49 100%);
+      font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #viewport:active { cursor: grabbing; }
+
+    /* Playful Classroom Glass Cards */
+    .kid-card {
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      border: 3px solid #bae6fd;
+      box-shadow: 0 12px 30px rgba(8, 47, 73, 0.38);
+    }
+    .ocean-pill {
+      background: rgba(8, 47, 73, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(125, 211, 252, 0.45);
+      box-shadow: 0 8px 20px rgba(8, 47, 73, 0.32);
+    }
+
+    /* 3D Projected Interactive Hotspot Pins */
+    .hotspot-pin {
+      position: fixed;
+      transform: translate(-50%, -50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.95);
+      color: #0369a1;
+      font-weight: 700;
+      font-size: 13px;
+      border: 2.5px solid #38bdf8;
+      box-shadow: 0 6px 16px rgba(3, 105, 161, 0.4);
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.18s ease, opacity 0.2s ease;
+      white-space: nowrap;
+    }
+    .hotspot-pin:hover {
+      transform: translate(-50%, -50%) scale(1.1);
+      background: #fef08a;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+    .hotspot-pin.active {
+      background: #f59e0b;
+      color: #ffffff;
+      border-color: #fef08a;
+      transform: translate(-50%, -50%) scale(1.14);
+      z-index: 18;
+    }
+    .hotspot-pin.quiz-pin {
+      padding: 8px 13px;
+      background: rgba(254, 240, 138, 0.96);
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+    .hotspot-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.28);
+      flex-shrink: 0;
+    }
+    .hotspot-pin.active .hotspot-dot {
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.4);
+    }
+
+    @keyframes popIn {
+      0% { transform: translateY(16px) scale(0.96); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .pulse-btn { animation: pulseSoft 2.2s infinite ease-in-out; }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="viewport"></div>
+
+  <!-- 3D Projected Hotspots Layer -->
+  <div id="hotspots-layer" class="fixed inset-0 pointer-events-none z-10"></div>
+
+  <!-- Error Overlay -->
+  <div id="error-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-sky-950/90 p-6">
+    <div class="kid-card max-w-md w-full rounded-3xl p-6 text-center">
+      <div class="text-rose-600 text-lg font-bold mb-2">3D 教室載入失敗</div>
+      <p id="error-message" class="text-sm text-slate-600 mb-3"></p>
+      <p class="text-xs text-slate-400">請確認瀏覽器已開啟 WebGL 功能並重新整理。</p>
+    </div>
+  </div>
+
+  <!-- Top Classroom Header Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- App Title & Mode Switcher -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <div class="ocean-pill rounded-2xl px-3.5 py-2 flex items-center gap-2">
+        <span class="text-xl leading-none">🐋</span>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-white leading-tight">藍鯨大探索 Blue Whale</h1>
+          <p class="text-[10px] sm:text-[11px] text-sky-200 leading-tight">國小雙語 3D 生物教室</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Action Buttons -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <!-- Mode Toggle: Explore vs Quiz -->
+      <div class="ocean-pill rounded-2xl p-1 flex items-center gap-1">
+        <button id="btn-mode-explore" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-sky-400 text-sky-950 shadow transition cursor-pointer">
+          🔍 探索學習
+        </button>
+        <button id="btn-mode-quiz" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-sky-100 hover:bg-white/10 transition cursor-pointer">
+          ⭐ 尋寶測驗
+        </button>
+      </div>
+
+      <!-- X-Ray Skeleton Toggle -->
+      <button id="btn-xray" class="ocean-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold text-sky-100 hover:bg-sky-500/40 transition cursor-pointer flex items-center gap-1.5">
+        <span>🦴</span>
+        <span id="btn-xray-label">骨骼透視</span>
+      </button>
+
+      <!-- Chinese Hint Toggle -->
+      <button id="btn-zh-toggle" class="ocean-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold text-amber-200 hover:bg-sky-500/40 transition cursor-pointer">
+        中英雙語
+      </button>
+    </div>
+  </header>
+
+  <!-- Quiz Mission Banner (Visible only in Quiz Mode) -->
+  <div id="quiz-banner" class="hidden fixed top-20 sm:top-20 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-lg pointer-events-auto">
+    <div class="kid-card rounded-3xl px-4 py-3 sm:px-5 sm:py-3.5 animate-pop">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <span id="quiz-progress" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700">第 1 / 5 題</span>
+        <div id="quiz-stars" class="text-sm tracking-widest text-amber-500 font-bold">☆☆☆☆☆</div>
+      </div>
+      <div class="flex items-start justify-between gap-3">
+        <div class="space-y-1">
+          <div id="quiz-question-en" class="text-sm sm:text-base font-bold text-sky-900 leading-snug">
+            Find the Blowhole!
+          </div>
+          <div id="quiz-question-zh" class="text-xs sm:text-sm text-slate-600 leading-snug">
+            提示：藍鯨頭頂用來呼吸空氣的孔在哪裡呢？點擊 3D 藍鯨身上的問號！
+          </div>
+        </div>
+        <button id="btn-quiz-speak" class="shrink-0 w-11 h-11 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold text-lg shadow flex items-center justify-center transition cursor-pointer pulse-btn" title="聽英語題目">
+          🔊
+        </button>
+      </div>
+      <div id="quiz-feedback" class="hidden mt-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Bilingual Learning Card (Visible in Explore Mode) -->
+  <section id="learn-card-wrap" class="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.5rem)] max-w-xl pointer-events-auto">
+    <div id="learn-card" class="kid-card rounded-3xl p-4 sm:p-5 animate-pop">
+      <!-- Top Row: Word + Syllables + Audio Controls -->
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-baseline gap-2">
+            <span id="card-emoji" class="text-2xl">💨</span>
+            <h2 id="card-word-en" class="text-xl sm:text-2xl font-bold text-sky-900 tracking-wide">Blowhole</h2>
+            <span id="card-syllables" class="text-xs sm:text-sm font-semibold px-2 py-0.5 rounded-lg bg-sky-100 text-sky-700">blow · hole</span>
+            <span id="card-word-zh" class="zh-text text-base sm:text-lg font-bold text-amber-600">呼吸孔</span>
+          </div>
+          <div id="card-tag" class="text-[11px] font-semibold text-slate-400 mt-0.5">點擊上方 3D 藍鯨標記點，或按「下一個」探索身體構造！</div>
+        </div>
+
+        <!-- Audio Pronunciation Buttons -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-speak-normal" class="px-3 py-2 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-bold shadow flex items-center gap-1 transition cursor-pointer" title="正常語速朗讀">
+            <span>🔊</span>
+            <span class="hidden sm:inline">唸單字</span>
+          </button>
+          <button id="btn-speak-slow" class="px-2.5 py-2 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold border border-amber-300 transition cursor-pointer" title="慢速跟讀">
+            🐢 慢速
+          </button>
+        </div>
+      </div>
+
+      <!-- Bilingual Biology Fact Box -->
+      <div class="mt-3 rounded-2xl bg-sky-50 border border-sky-200 p-3 space-y-1.5">
+        <div class="flex items-start justify-between gap-2">
+          <p id="card-fact-en" class="text-xs sm:text-sm font-semibold text-sky-950 leading-relaxed">
+            Blue whales breathe air through two blowholes on top of their head!
+          </p>
+          <button id="btn-speak-sentence" class="shrink-0 px-2 py-1 rounded-xl bg-white hover:bg-sky-100 text-sky-700 text-xs font-bold border border-sky-200 transition cursor-pointer" title="朗讀例句">
+            🗣️ 聽句子
+          </button>
+        </div>
+        <p id="card-fact-zh" class="zh-text text-xs sm:text-sm text-slate-600 leading-relaxed">
+          藍鯨是哺乳動物，不是魚！牠們會浮出水面，用頭頂的「兩個呼吸孔」大口呼吸新鮮空氣。
+        </p>
+      </div>
+
+      <!-- Footer Navigation: Prev / Counter / Next -->
+      <div class="mt-3 flex items-center justify-between gap-2">
+        <button id="btn-prev-part" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition cursor-pointer">
+          ◀ 上一個
+        </button>
+        <div id="part-dots" class="flex items-center gap-1.5"></div>
+        <button id="btn-next-part" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold shadow transition cursor-pointer">
+          下一個 ▶
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quiz Completion Modal -->
+  <div id="quiz-complete-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-sky-950/70 backdrop-blur-sm p-4">
+    <div class="kid-card max-w-sm w-full rounded-3xl p-6 text-center space-y-4 animate-pop">
+      <div class="text-5xl">🏆</div>
+      <div>
+        <h3 class="text-xl font-bold text-sky-900">太棒了！挑戰完成！</h3>
+        <p class="text-sm font-bold text-sky-600 mt-0.5">Awesome Job, Ocean Explorer!</p>
+      </div>
+      <div id="quiz-final-score" class="text-2xl font-bold text-amber-500">5 / 5 顆星 ⭐⭐⭐⭐⭐</div>
+      <p id="quiz-final-msg" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+        你已經認識藍鯨的所有身體部位和英文單字了！
+      </p>
+      <div class="flex gap-2 justify-center pt-1">
+        <button id="btn-quiz-replay" class="px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-sm font-bold shadow transition cursor-pointer">
+          🔄 再玩一次
+        </button>
+        <button id="btn-quiz-back" class="px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-bold shadow transition cursor-pointer">
+          🔍 回去探索
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Helpful Hint Pill (Bottom-Right on Desktop) -->
+  <div class="hidden md:flex fixed bottom-5 right-5 z-10 ocean-pill rounded-2xl px-3.5 py-2 text-xs text-sky-100 items-center gap-2 pointer-events-none">
+    <span>🖱️ 拖曳旋轉藍鯨 · 滾輪縮放</span>
+  </div>
+
+  <script>
+    window.onload = function () {
+      const errorOverlay = document.getElementById('error-overlay');
+      const errorMessage = document.getElementById('error-message');
+
+      function showError(msg) {
+        errorMessage.textContent = msg;
+        errorOverlay.classList.remove('hidden');
+      }
+
+      if (typeof THREE === 'undefined' || window.__threeFailed) {
+        showError('無法載入 Three.js 3D 引擎，請檢查網路連線。');
+        return;
+      }
+
+      try {
+        initKidsBioEnglishApp();
+      } catch (err) {
+        console.error(err);
+        showError(err && err.message ? err.message : String(err));
+      }
+
+      function initKidsBioEnglishApp() {
+        // =====================================================================
+        // 1. CURRICULUM DATA (ELEMENTARY BIOLOGY + ENGLISH CLIL)
+        // =====================================================================
+        const LESSON_PARTS = [
+          {
+            id: 'blowhole',
+            emoji: '💨',
+            en: 'Blowhole',
+            syllables: 'blow · hole',
+            zh: '呼吸孔',
+            factEn: 'Blue whales breathe air through two blowholes on top of their head!',
+            factZh: '藍鯨是哺乳動物，不是魚！牠們會浮出水面，用頭頂的「兩個呼吸孔」大口呼吸空氣，噴出的水柱可以高達 9 公尺！',
+            quizHintZh: '提示：藍鯨頭頂用來呼吸空氣的孔在哪裡呢？',
+            localAnchor: new THREE.Vector3(0, 1.32, 6.0),
+            camPreset: { theta: 0.45, phi: 0.95, radius: 10.5, target: new THREE.Vector3(0, 0.4, 5.8) },
+            autoXray: false
+          },
+          {
+            id: 'eye',
+            emoji: '👁️',
+            en: 'Eye',
+            syllables: 'eye',
+            zh: '眼睛',
+            factEn: 'A blue whale has two eyes on the sides of its head. Each eye is as big as a grapefruit!',
+            factZh: '藍鯨的眼睛長在頭的兩側，大小差不多跟一顆葡萄柚一樣大，可以在昏暗的深海中觀察四周。',
+            quizHintZh: '提示：藍鯨長在頭部兩側、像葡萄柚一樣大的器官是哪裡？',
+            localAnchor: new THREE.Vector3(1.52, -0.15, 5.8),
+            camPreset: { theta: 0.95, phi: 1.38, radius: 9.5, target: new THREE.Vector3(0.5, 0.0, 5.6) },
+            autoXray: false
+          },
+          {
+            id: 'pleats',
+            emoji: '🪗',
+            en: 'Throat Pleats',
+            syllables: 'throat · pleats',
+            zh: '喉腹摺',
+            factEn: 'The throat pleats expand like an accordion to gulp huge amounts of water and krill!',
+            factZh: '藍鯨下巴到肚子有數十條像手風琴一樣的皺褶，張嘴吃磷蝦（krill）時可以撐得超大，一口吞下超多海水！',
+            quizHintZh: '提示：藍鯨肚子下方像手風琴一樣、可以撐大吃磷蝦的皺褶在哪裡？',
+            localAnchor: new THREE.Vector3(0.0, -1.48, 3.6),
+            camPreset: { theta: 0.65, phi: 2.28, radius: 13.0, target: new THREE.Vector3(0, -0.8, 3.2) },
+            autoXray: false
+          },
+          {
+            id: 'flipper',
+            emoji: '🏊',
+            en: 'Flipper',
+            syllables: 'flip · per',
+            zh: '胸鰭',
+            factEn: 'Blue whales use their long flippers to steer, turn, and balance in the ocean.',
+            factZh: '藍鯨的胸鰭長在身體兩側，就像飛機的翅膀和船舵一樣，幫助牠們在海裡轉彎和保持平衡！',
+            quizHintZh: '提示：長在身體兩側、幫助藍鯨轉彎和保持平衡的是哪個部位？',
+            localAnchor: new THREE.Vector3(3.15, -1.18, 1.85),
+            camPreset: { theta: 0.85, phi: 1.45, radius: 11.2, target: new THREE.Vector3(1.8, -0.8, 2.0) },
+            autoXray: false
+          },
+          {
+            id: 'barnacles',
+            emoji: '🐚',
+            en: 'Barnacles',
+            syllables: 'bar · na · cles',
+            zh: '藤壺',
+            factEn: 'Tiny sea animals called barnacles stick to the whale and get a free ride!',
+            factZh: '藤壺是一種小小的海洋甲殼動物，牠們會附著在藍鯨的下巴或胸鰭邊緣，搭便車跟著藍鯨環遊世界吃浮游生物！',
+            quizHintZh: '提示：喜歡附著在藍鯨下巴搭便車的小小白色海洋生物在哪裡？',
+            localAnchor: new THREE.Vector3(0.0, -0.58, 9.05),
+            camPreset: { theta: 0.42, phi: 1.82, radius: 8.8, target: new THREE.Vector3(0, -0.3, 8.6) },
+            autoXray: false
+          },
+          {
+            id: 'fluke',
+            emoji: '🌊',
+            en: 'Tail Fluke',
+            syllables: 'tail · fluke',
+            zh: '尾鰭',
+            factEn: 'Unlike fish, whales move their giant tail fluke up and down to swim forward!',
+            factZh: '魚的尾巴是左右擺動，但藍鯨的水平尾鰭是「上下擺動」來產生強大的推力往前游喔！',
+            quizHintZh: '提示：在藍鯨身體最後面、上下擺動推動前進的大尾巴在哪裡？',
+            localAnchor: new THREE.Vector3(0.0, 0.28, -9.8),
+            camPreset: { theta: 2.35, phi: 1.25, radius: 12.0, target: new THREE.Vector3(0, 0, -8.5) },
+            autoXray: false
+          },
+          {
+            id: 'skeleton',
+            emoji: '🦴',
+            en: 'Skeleton',
+            syllables: 'skel · e · ton',
+            zh: '骨骼與肋骨',
+            factEn: 'Inside the whale is a strong skeleton with a backbone and ribs, just like humans!',
+            factZh: '打開骨骼透視看看！藍鯨體內有堅固的脊椎骨和肋骨，跟我們人類一樣都是脊椎動物與哺乳類喔！',
+            quizHintZh: '提示：藏在藍鯨身體中央、保護內臟的脊椎與肋骨在哪裡？',
+            localAnchor: new THREE.Vector3(0.0, 0.35, 1.5),
+            camPreset: { theta: 1.12, phi: 1.35, radius: 17.5, target: new THREE.Vector3(0, 0, 1.2) },
+            autoXray: true
+          }
+        ];
+
+        // =====================================================================
+        // 2. WEB AUDIO API KID-FRIENDLY SOUND EFFECTS & ENGLISH TTS SPEECH
+        // =====================================================================
+        let audioCtx = null;
+        function ensureAudio() {
+          if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        }
+
+        function playTone(freq, duration, type, vol, delay) {
+          ensureAudio();
+          if (!audioCtx) return;
+          const now = audioCtx.currentTime + (delay || 0);
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(vol || 0.14, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        }
+
+        function sfxClick() { playTone(620, 0.10, 'sine', 0.12, 0); }
+        function sfxCorrect() {
+          playTone(523.25, 0.14, 'triangle', 0.16, 0);
+          playTone(659.25, 0.14, 'triangle', 0.16, 0.11);
+          playTone(783.99, 0.24, 'triangle', 0.18, 0.22);
+        }
+        function sfxWrong() {
+          playTone(260, 0.16, 'sine', 0.14, 0);
+          playTone(210, 0.22, 'sine', 0.14, 0.14);
+        }
+
+        function speakEnglish(text, rate) {
+          if (!('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'en-US';
+            utter.rate = rate || 0.92;
+            utter.pitch = 1.06;
+            const voices = window.speechSynthesis.getVoices();
+            const preferred = voices.find((v) => /en-US/i.test(v.lang) && /Samantha|Google US|Zira|Natural/i.test(v.name))
+              || voices.find((v) => /en-US/i.test(v.lang));
+            if (preferred) utter.voice = preferred;
+            window.speechSynthesis.speak(utter);
+          } catch (_) {}
+        }
+
+        // =====================================================================
+        // 3. THREE.JS SCENE, BRIGHT OCEAN LIGHTING & FLOATING BUBBLES
+        // =====================================================================
+        const container = document.getElementById('viewport');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x0c4a6e, 0.014);
+
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x0c4a6e, 1.05));
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1.35);
+        sunLight.position.set(10, 20, 14);
+        scene.add(sunLight);
+
+        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.85);
+        rimLight.position.set(-14, 8, -12);
+        scene.add(rimLight);
+
+        const bounceLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+        bounceLight.position.set(0, -14, 6);
+        scene.add(bounceLight);
+
+        // Rising Ocean Bubbles for Kid-Friendly Atmosphere
+        const bubbleCount = 180;
+        const bubblePos = new Float32Array(bubbleCount * 3);
+        for (let i = 0; i < bubbleCount; i++) {
+          bubblePos[i * 3]     = (Math.random() - 0.5) * 44;
+          bubblePos[i * 3 + 1] = (Math.random() - 0.5) * 24;
+          bubblePos[i * 3 + 2] = (Math.random() - 0.5) * 38;
+        }
+        const bubbleGeo = new THREE.BufferGeometry();
+        bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos, 3));
+        const bubbleMat = new THREE.PointsMaterial({
+          color: 0xe0f2fe,
+          size: 0.18,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false
+        });
+        const bubbles = new THREE.Points(bubbleGeo, bubbleMat);
+        scene.add(bubbles);
+
+        // =====================================================================
+        // 4. SMOOTH CAMERA CONTROLS (MOUSE + TOUCH)
+        // =====================================================================
+        const isMobile = window.innerWidth < 768;
+        const camCtrl = {
+          target: new THREE.Vector3(0, -0.2, 0.5),
+          desiredTarget: new THREE.Vector3(0, -0.2, 0.5),
+          theta: 0.88,
+          desiredTheta: 0.88,
+          phi: 1.30,
+          desiredPhi: 1.30,
+          radius: isMobile ? 28.5 : 22.0,
+          desiredRadius: isMobile ? 28.5 : 22.0,
+          mode: 'none',
+          lastX: 0,
+          lastY: 0,
+          pinchDist: 0
+        };
+
+        function applyCamera() {
+          const sinP = Math.sin(camCtrl.phi);
+          camera.position.set(
+            camCtrl.target.x + camCtrl.radius * sinP * Math.sin(camCtrl.theta),
+            camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+            camCtrl.target.z + camCtrl.radius * sinP * Math.cos(camCtrl.theta)
+          );
+          camera.lookAt(camCtrl.target);
+        }
+        applyCamera();
+
+        let camAnim = null;
+        const dom = renderer.domElement;
+        dom.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        dom.addEventListener('pointerdown', (e) => {
+          camAnim = null;
+          camCtrl.lastX = e.clientX;
+          camCtrl.lastY = e.clientY;
+          camCtrl.mode = 'orbit';
+          if (dom.setPointerCapture) {
+            try { dom.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        });
+        window.addEventListener('pointerup', () => { camCtrl.mode = 'none'; });
+        window.addEventListener('pointermove', (e) => {
+          if (camCtrl.mode !== 'orbit') return;
+          const dx = e.clientX - camCtrl.lastX;
+          const dy = e.clientY - camCtrl.lastY;
+          camCtrl.lastX = e.clientX;
+          camCtrl.lastY = e.clientY;
+          camCtrl.desiredTheta -= dx * 0.0065;
+          camCtrl.desiredPhi = THREE.MathUtils.clamp(camCtrl.desiredPhi - dy * 0.0065, 0.15, Math.PI - 0.15);
+        });
+        dom.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          camAnim = null;
+          camCtrl.desiredRadius = THREE.MathUtils.clamp(camCtrl.desiredRadius * (1 + e.deltaY * 0.001), 6.5, 42);
+        }, { passive: false });
+        dom.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 2) {
+            camCtrl.mode = 'none';
+            camAnim = null;
+            camCtrl.pinchDist = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+          }
+        }, { passive: true });
+        dom.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 2 && camCtrl.pinchDist > 0) {
+            const d = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            camCtrl.desiredRadius = THREE.MathUtils.clamp(camCtrl.desiredRadius * (camCtrl.pinchDist / Math.max(d, 1)), 6.5, 42);
+            camCtrl.pinchDist = d;
+          }
+        }, { passive: true });
+
+        function flyToPreset(p) {
+          camAnim = {
+            sT: camCtrl.desiredTarget.clone(), eT: p.target.clone(),
+            sTh: camCtrl.desiredTheta, eTh: p.theta,
+            sPh: camCtrl.desiredPhi, ePh: p.phi,
+            sR: camCtrl.desiredRadius, eR: isMobile ? p.radius * 1.25 : p.radius,
+            progress: 0
+          };
+        }
+
+        // =====================================================================
+        // 5. PROCEDURAL 3D BLUE WHALE (SKIN + DETAILS + INTERNAL SKELETON)
+        // =====================================================================
+        function mulberry32(seed) {
+          return function () {
+            let t = (seed += 0x6d2b79f5);
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+
+        function smoothstep(e0, e1, x) {
+          const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0 + 1e-8), 0, 1);
+          return t * t * (3 - 2 * t);
+        }
+
+        function whaleProfile(u) {
+          if (u < 0.002) return { rx: 0.02, ryTop: 0.02, ryBot: 0.02, yc: 0 };
+          if (u > 0.998) return { rx: 0.04, ryTop: 0.03, ryBot: 0.03, yc: 0 };
+          let rx = 1.65 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 0.85);
+          rx += 0.35 * Math.exp(-Math.pow((u - 0.14) / 0.11, 2)) * (1 - smoothstep(0, 0.02, 0.02 - u));
+          rx = Math.max(0.04, rx * (1 - 0.62 * smoothstep(0.65, 0.98, u)));
+
+          let ryTop = 1.15 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.76)), 0.9);
+          ryTop *= (0.55 + 0.45 * smoothstep(0, 0.24, u));
+          ryTop = Math.max(0.03, ryTop * (1 - 0.55 * smoothstep(0.68, 0.99, u)));
+
+          let ryBot = 1.38 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.68)), 0.95);
+          ryBot += 0.28 * Math.exp(-Math.pow((u - 0.27) / 0.16, 2));
+          ryBot = Math.max(0.03, ryBot * (1 - 0.62 * smoothstep(0.62, 0.99, u)));
+
+          const yc = 0.18 * Math.sin(Math.PI * u) - 0.08 * smoothstep(0, 0.22, 0.22 - u);
+          return { rx, ryTop, ryBot, yc };
+        }
+
+        function createWhaleTexture() {
+          const W = 1024, H = 512;
+          const rand = mulberry32(424242);
+          const c = document.createElement('canvas');
+          c.width = W; c.height = H;
+          const ctx = c.getContext('2d');
+
+          const grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0.00, '#1d4ed8');
+          grad.addColorStop(0.18, '#2563eb');
+          grad.addColorStop(0.32, '#3b82f6');
+          grad.addColorStop(0.42, '#93c5fd');
+          grad.addColorStop(0.50, '#e0f2fe');
+          grad.addColorStop(0.58, '#93c5fd');
+          grad.addColorStop(0.68, '#3b82f6');
+          grad.addColorStop(0.82, '#2563eb');
+          grad.addColorStop(1.00, '#1d4ed8');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+
+          // Organic light blue mottling spots
+          const cols = ['#60a5fa', '#93c5fd', '#bfdbfe', '#1e40af'];
+          for (let i = 0; i < 420; i++) {
+            const u = 0.03 + rand() * 0.94;
+            let v = rand();
+            if (v > 0.36 && v < 0.64) continue;
+            ctx.save();
+            ctx.globalAlpha = 0.12 + rand() * 0.16;
+            ctx.fillStyle = cols[Math.floor(rand() * cols.length)];
+            ctx.beginPath();
+            ctx.ellipse(u * W, v * H, 10 + rand() * 34, 4 + rand() * 14, (rand() - 0.5) * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Clear ventral throat pleats (喉腹摺)
+          for (let p = 0; p < 44; p++) {
+            const pf = p / 43;
+            const yc = (0.37 + pf * 0.26) * H;
+            const distMid = Math.abs(pf - 0.5) * 2;
+            const x0 = (0.04 + distMid * 0.05) * W;
+            const x1 = (0.56 - distMid * 0.16) * W;
+            ctx.strokeStyle = 'rgba(30, 58, 138, 0.42)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.moveTo(x0, yc); ctx.lineTo(x1, yc); ctx.stroke();
+          }
+
+          const tex = new THREE.CanvasTexture(c);
+          tex.flipY = false;
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.encoding = THREE.sRGBEncoding;
+          return tex;
+        }
+
+        const whaleGroup = new THREE.Group();
+        scene.add(whaleGroup);
+
+        // Unified swimming wave function (along +Z = nose to -Z = tail)
+        function getSwimOffsetY(z, t) {
+          const u = THREE.MathUtils.clamp((10.0 - z) / 20.0, 0, 1);
+          const amp = 0.05 + Math.pow(Math.max(0, u - 0.22) / 0.78, 1.6) * 0.95;
+          return Math.sin(t * 2.2 - u * 4.5) * amp;
+        }
+
+        // Build Body + Flippers + Flukes geometry (storing rest positions for smooth swimming)
+        const positions = [], uvs = [], indices = [];
+        (function buildBody() {
+          const nu = 76, nv = 40;
+          for (let iu = 0; iu <= nu; iu++) {
+            const u = iu / nu;
+            const z = 10.0 - u * 20.0;
+            const { rx, ryTop, ryBot, yc } = whaleProfile(u);
+            let finU = 0;
+            if (u >= 0.71 && u <= 0.795) {
+              const ft = (u - 0.71) / 0.085;
+              finU = Math.pow(Math.sin(Math.PI * Math.pow(ft, 0.75)), 1.6);
+            }
+            for (let iv = 0; iv <= nv; iv++) {
+              const v = iv / nv;
+              const th = v * Math.PI * 2;
+              const sinT = Math.sin(th), cosT = Math.cos(th);
+              let x = rx * sinT;
+              let y = yc + (cosT >= 0 ? ryTop : ryBot) * cosT;
+              if (finU > 0 && cosT > 0.85) {
+                const finA = Math.pow((cosT - 0.85) / 0.15, 2.2);
+                y += 0.58 * finU * finA;
+                x *= (1 - 0.55 * finU * finA);
+              }
+              if (u > 0.04 && u < 0.55 && cosT < -0.25) {
+                const um = Math.min(1, (u - 0.04) / 0.05) * Math.min(1, (0.55 - u) / 0.10);
+                const vm = Math.min(1, (-0.25 - cosT) / 0.30);
+                y -= 0.022 * um * vm * Math.sin((v - 0.5) * Math.PI * 56);
+              }
+              positions.push(x, y, z);
+              uvs.push(u, v);
+            }
+          }
+          const stride = nv + 1;
+          for (let iu = 0; iu < nu; iu++) {
+            for (let iv = 0; iv < nv; iv++) {
+              const a = iu * stride + iv, b = (iu + 1) * stride + iv;
+              const c = (iu + 1) * stride + iv + 1, d = iu * stride + iv + 1;
+              indices.push(a, c, b, a, d, c);
+            }
+          }
+        })();
+
+        [1, -1].forEach((side) => {
+          const nu = 22, nv = 16, base = positions.length / 3;
+          for (let iu = 0; iu <= nu; iu++) {
+            const s = iu / nu;
+            const cx = side * (1.25 + s * 3.15);
+            const cy = -0.50 - s * 1.10 - 0.15 * Math.sin(Math.PI * s);
+            const cz = 3.30 - s * 2.15 - 0.25 * s * s;
+            const chord = Math.max(0.03, 0.85 * Math.sin(Math.PI * Math.pow(s, 0.72)) + 0.18 * (1 - s));
+            const thick = 0.16 * (1 - 0.82 * s) * Math.sin(Math.PI * Math.max(0.05, Math.pow(s, 0.55))) + 0.015;
+            for (let iv = 0; iv <= nv; iv++) {
+              const th = (iv / nv) * Math.PI * 2;
+              const lz = 0.5 * chord * Math.cos(th), ly = thick * Math.sin(th);
+              positions.push(cx, cy + ly * 0.92 - lz * 0.12, cz + lz);
+              uvs.push(0.25 + 0.20 * s, Math.sin(th) >= 0 ? 0.12 : 0.46);
+            }
+          }
+          const stride = nv + 1;
+          for (let iu = 0; iu < nu; iu++) {
+            for (let iv = 0; iv < nv; iv++) {
+              const a = base + iu * stride + iv, b = base + (iu + 1) * stride + iv;
+              const c = base + (iu + 1) * stride + iv + 1, d = base + iu * stride + iv + 1;
+              if (side === 1) indices.push(a, b, c, a, c, d);
+              else indices.push(a, c, b, a, d, c);
+            }
+          }
+        });
+
+        (function buildFlukes() {
+          const nu = 32, nv = 14, base = positions.length / 3;
+          for (let iu = 0; iu <= nu; iu++) {
+            const s = (iu / nu) * 2 - 1, ab = Math.abs(s);
+            const x = s * 3.15;
+            const notch = 0.35 * Math.exp(-Math.pow(ab / 0.09, 2));
+            const zLead = -9.10 - 1.15 * Math.pow(ab, 1.35);
+            const chord = Math.max(0.05, 1.45 * Math.sin(Math.PI * (1 - ab * 0.96)) * (1 - 0.30 * notch));
+            const zCenter = zLead - 0.5 * chord;
+            const thick = 0.14 * (1 - 0.85 * ab) + 0.015;
+            for (let iv = 0; iv <= nv; iv++) {
+              const th = (iv / nv) * Math.PI * 2;
+              const lz = 0.5 * chord * Math.cos(th), ly = thick * Math.sin(th);
+              positions.push(x, ly, zCenter + lz);
+              uvs.push(0.85 + 0.12 * ab, Math.sin(th) >= 0 ? 0.08 : 0.38);
+            }
+          }
+          const stride = nv + 1;
+          for (let iu = 0; iu < nu; iu++) {
+            for (let iv = 0; iv < nv; iv++) {
+              const a = base + iu * stride + iv, b = base + (iu + 1) * stride + iv;
+              const c = base + (iu + 1) * stride + iv + 1, d = base + iu * stride + iv + 1;
+              indices.push(a, b, c, a, c, d);
+            }
+          }
+        })();
+
+        const restPositions = new Float32Array(positions);
+        const whaleGeo = new THREE.BufferGeometry();
+        whaleGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        whaleGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        whaleGeo.setIndex(indices);
+        whaleGeo.computeVertexNormals();
+
+        const skinMat = new THREE.MeshPhysicalMaterial({
+          map: createWhaleTexture(),
+          roughness: 0.32,
+          metalness: 0.04,
+          clearcoat: 0.55,
+          clearcoatRoughness: 0.22,
+          transparent: false,
+          opacity: 1.0,
+          depthWrite: true,
+          side: THREE.DoubleSide
+        });
+        const whaleMesh = new THREE.Mesh(whaleGeo, skinMat);
+        whaleMesh.renderOrder = 2;
+        whaleGroup.add(whaleMesh);
+
+        // Eyes, Blowholes & Chin Barnacles (stored with restZ to bob smoothly with wave)
+        const attachedDetails = [];
+        function addDetail(obj, x, y, z) {
+          obj.position.set(x, y, z);
+          whaleGroup.add(obj);
+          attachedDetails.push({ obj, baseY: y, z });
+        }
+
+        // Glossy Friendly Eyes
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.1 });
+        const whiteGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const eyeP = whaleProfile(0.21);
+        [-1, 1].forEach((side) => {
+          const eg = new THREE.Group();
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 14), eyeMat);
+          ball.scale.set(0.5, 0.9, 1.15);
+          const glint = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), whiteGlintMat);
+          glint.position.set(side * 0.07, 0.06, 0.06);
+          eg.add(ball, glint);
+          addDetail(eg, side * (eyeP.rx * 0.96), eyeP.yc - 0.14, 5.8);
+        });
+
+        // Twin Blowholes on Top of Head
+        const bhP = whaleProfile(0.20);
+        const bhGroup = new THREE.Group();
+        const bhRim = new THREE.Mesh(
+          new THREE.SphereGeometry(0.36, 16, 12),
+          new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.45 })
+        );
+        bhRim.scale.set(0.85, 0.28, 1.6);
+        bhGroup.add(bhRim);
+        [-1, 1].forEach((side) => {
+          const slit = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.36), eyeMat);
+          slit.position.set(side * 0.11, 0.08, 0);
+          slit.rotation.y = -side * 0.18;
+          bhGroup.add(slit);
+        });
+        addDetail(bhGroup, 0, bhP.yc + bhP.ryTop * 0.96, 6.0);
+
+        // Chin Barnacles Cluster
+        const barnacleMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78 });
+        const barnacleHoleMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+        const chinP = whaleProfile(0.05);
+        const bGroup = new THREE.Group();
+        const bRand = mulberry32(9911);
+        for (let i = 0; i < 14; i++) {
+          const ang = bRand() * Math.PI * 2;
+          const r = Math.sqrt(bRand()) * 0.38;
+          const bg = new THREE.Group();
+          const sc = 0.75 + bRand() * 0.75;
+          bg.position.set(Math.cos(ang) * r, -0.02, Math.sin(ang) * r);
+          bg.scale.set(sc, sc, sc);
+          bg.rotation.x = Math.PI;
+          const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.105, 0.09, 7), barnacleMat);
+          const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 7), barnacleHoleMat);
+          hole.position.y = 0.042;
+          bg.add(shell, hole);
+          bGroup.add(bg);
+        }
+        addDetail(bGroup, 0, chinP.yc - chinP.ryBot * 0.92, 9.0);
+
+        // Internal Educational Skeleton (Skull + Spine + 12 Pairs of Ribs)
+        const skelMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.45 });
+        const skelGroup = new THREE.Group();
+        skelGroup.visible = false;
+        whaleGroup.add(skelGroup);
+
+        const skelParts = [];
+        function addSkelPart(mesh, z) {
+          skelGroup.add(mesh);
+          skelParts.push({ obj: mesh, baseY: mesh.position.y, z });
+        }
+
+        // Simplified kid-friendly skull
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.72, 14, 12), skelMat);
+        skull.scale.set(1.0, 0.65, 2.8);
+        skull.position.set(0, 0.12, 6.6);
+        addSkelPart(skull, 6.6);
+
+        // 24 Vertebrae along spine
+        for (let i = 0; i < 24; i++) {
+          const f = i / 23;
+          const z = 4.5 - f * 13.5;
+          const p = whaleProfile((10.0 - z) / 20.0);
+          const r = Math.max(0.09, Math.min(0.24, p.ryTop * 0.28));
+          const vert = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.36, 8), skelMat);
+          vert.rotation.x = Math.PI / 2;
+          vert.position.set(0, p.yc + 0.15, z);
+          addSkelPart(vert, z);
+        }
+
+        // 12 Pairs of Curved Ribs
+        for (let i = 0; i < 12; i++) {
+          const z = 3.8 - i * 0.56;
+          const p = whaleProfile((10.0 - z) / 20.0);
+          const w = p.rx * 0.72;
+          const d = p.ryBot * 0.72;
+          [-1, 1].forEach((side) => {
+            const curve = new THREE.CatmullRomCurve3([
+              new THREE.Vector3(side * 0.15, p.yc + 0.18, z),
+              new THREE.Vector3(side * w, p.yc - d * 0.22, z - 0.12),
+              new THREE.Vector3(side * w * 0.75, p.yc - d * 0.75, z - 0.24),
+              new THREE.Vector3(side * 0.2, p.yc - d * 0.92, z - 0.32)
+            ]);
+            const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.048, 6, false), skelMat);
+            addSkelPart(rib, z);
+          });
+        }
+
+        // =====================================================================
+        // 6. INTERACTIVE 3D HOTSPOT PINS & CLASSROOM STATE
+        // =====================================================================
+        const state = {
+          mode: 'explore', // 'explore' | 'quiz'
+          activeIndex: 0,
+          xray: false,
+          showZh: true,
+          quizOrder: [],
+          quizStep: 0,
+          quizScore: 0,
+          quizLocked: false
+        };
+
+        const hotspotsLayer = document.getElementById('hotspots-layer');
+        const pinElements = [];
+
+        LESSON_PARTS.forEach((part, index) => {
+          const btn = document.createElement('button');
+          btn.className = 'hotspot-pin pointer-events-auto';
+          btn.dataset.index = index;
+          btn.innerHTML = `<span class="hotspot-dot"></span><span class="pin-text">${part.emoji} ${part.en}</span>`;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            handlePinClick(index);
+          });
+          hotspotsLayer.appendChild(btn);
+          pinElements.push(btn);
+        });
+
+        function setXray(enabled) {
+          state.xray = enabled;
+          const btnXray = document.getElementById('btn-xray');
+          const lbl = document.getElementById('btn-xray-label');
+          if (enabled) {
+            skinMat.transparent = true;
+            skinMat.opacity = 0.36;
+            skinMat.depthWrite = false;
+            skelGroup.visible = true;
+            btnXray.classList.add('bg-amber-400/90', 'text-amber-950');
+            btnXray.classList.remove('text-sky-100');
+            lbl.textContent = '關閉透視';
+          } else {
+            skinMat.transparent = false;
+            skinMat.opacity = 1.0;
+            skinMat.depthWrite = true;
+            skelGroup.visible = false;
+            btnXray.classList.remove('bg-amber-400/90', 'text-amber-950');
+            btnXray.classList.add('text-sky-100');
+            lbl.textContent = '骨骼透視';
+          }
+          skinMat.needsUpdate = true;
+        }
+
+        function updateExploreCard() {
+          const part = LESSON_PARTS[state.activeIndex];
+          document.getElementById('card-emoji').textContent = part.emoji;
+          document.getElementById('card-word-en').textContent = part.en;
+          document.getElementById('card-syllables').textContent = part.syllables;
+          document.getElementById('card-word-zh').textContent = part.zh;
+          document.getElementById('card-fact-en').textContent = part.factEn;
+          document.getElementById('card-fact-zh').textContent = part.factZh;
+
+          pinElements.forEach((el, idx) => {
+            el.classList.toggle('active', idx === state.activeIndex);
+            el.classList.remove('quiz-pin');
+            el.querySelector('.pin-text').textContent = `${LESSON_PARTS[idx].emoji} ${LESSON_PARTS[idx].en}`;
+          });
+
+          // Render progress dots
+          const dotsWrap = document.getElementById('part-dots');
+          dotsWrap.innerHTML = '';
+          LESSON_PARTS.forEach((_, idx) => {
+            const d = document.createElement('button');
+            d.className = `w-2.5 h-2.5 rounded-full transition cursor-pointer ${idx === state.activeIndex ? 'bg-sky-600 scale-125' : 'bg-sky-200 hover:bg-sky-400'}`;
+            d.addEventListener('click', () => selectPart(idx, true));
+            dotsWrap.appendChild(d);
+          });
+        }
+
+        function selectPart(index, speak) {
+          state.activeIndex = (index + LESSON_PARTS.length) % LESSON_PARTS.length;
+          const part = LESSON_PARTS[state.activeIndex];
+          updateExploreCard();
+          setXray(part.autoXray);
+          flyToPreset(part.camPreset);
+          if (speak) {
+            sfxClick();
+            speakEnglish(part.en, 0.9);
+          }
+        }
+
+        function handlePinClick(index) {
+          if (state.mode === 'explore') {
+            selectPart(index, true);
+          } else {
+            handleQuizAnswer(index);
+          }
+        }
+
+        // =====================================================================
+        // 7. GAMIFIED 3D TREASURE HUNT QUIZ MODE
+        // =====================================================================
+        function startQuiz() {
+          state.mode = 'quiz';
+          state.quizScore = 0;
+          state.quizStep = 0;
+          state.quizLocked = false;
+
+          // Shuffle and pick 5 distinct parts
+          const pool = LESSON_PARTS.map((_, i) => i);
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+          state.quizOrder = pool.slice(0, 5);
+
+          document.getElementById('learn-card-wrap').classList.add('hidden');
+          document.getElementById('quiz-banner').classList.remove('hidden');
+          document.getElementById('quiz-complete-modal').classList.add('hidden');
+
+          document.getElementById('btn-mode-quiz').className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-amber-400 text-amber-950 shadow transition cursor-pointer';
+          document.getElementById('btn-mode-explore').className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-sky-100 hover:bg-white/10 transition cursor-pointer';
+
+          // Reset camera to full whale overview so kids can search!
+          setXray(false);
+          flyToPreset({ theta: 0.88, phi: 1.30, radius: 22.0, target: new THREE.Vector3(0, -0.2, 0.5) });
+          loadQuizQuestion();
+        }
+
+        function loadQuizQuestion() {
+          state.quizLocked = false;
+          const targetIdx = state.quizOrder[state.quizStep];
+          const part = LESSON_PARTS[targetIdx];
+
+          document.getElementById('quiz-progress').textContent = `第 ${state.quizStep + 1} / 5 題`;
+          document.getElementById('quiz-stars').textContent = '★'.repeat(state.quizScore) + '☆'.repeat(5 - state.quizScore);
+          document.getElementById('quiz-question-en').textContent = `Can you find the "${part.en}"?`;
+          document.getElementById('quiz-question-zh').textContent = part.quizHintZh;
+
+          const fb = document.getElementById('quiz-feedback');
+          fb.classList.add('hidden');
+
+          // Turn pins into mysterious "?" treasure pins
+          pinElements.forEach((el, idx) => {
+            el.classList.remove('active');
+            el.classList.add('quiz-pin');
+            el.querySelector('.pin-text').textContent = `❓ #${idx + 1}`;
+          });
+
+          if (part.id === 'skeleton') setXray(true);
+          else setXray(false);
+
+          speakEnglish(`Find the ${part.en}!`, 0.88);
+        }
+
+        function handleQuizAnswer(clickedIdx) {
+          if (state.quizLocked) return;
+          const targetIdx = state.quizOrder[state.quizStep];
+          const part = LESSON_PARTS[targetIdx];
+          const fb = document.getElementById('quiz-feedback');
+          fb.classList.remove('hidden');
+
+          if (clickedIdx === targetIdx) {
+            state.quizLocked = true;
+            state.quizScore++;
+            sfxCorrect();
+            fb.className = 'mt-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-100 text-emerald-800';
+            fb.textContent = `🎉 答對了！這就是 ${part.en}（${part.zh}）！`;
+            document.getElementById('quiz-stars').textContent = '★'.repeat(state.quizScore) + '☆'.repeat(5 - state.quizScore);
+            pinElements[clickedIdx].classList.add('active');
+            pinElements[clickedIdx].querySelector('.pin-text').textContent = `✅ ${part.en}`;
+            speakEnglish(`Great job! ${part.en}!`, 0.95);
+
+            setTimeout(() => {
+              state.quizStep++;
+              if (state.quizStep >= 5) {
+                showQuizComplete();
+              } else {
+                loadQuizQuestion();
+              }
+            }, 1500);
+          } else {
+            sfxWrong();
+            const wrongPart = LESSON_PARTS[clickedIdx];
+            fb.className = 'mt-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-rose-100 text-rose-700';
+            fb.textContent = `再試試看喔！你剛剛點到的是 ${wrongPart.en}（${wrongPart.zh}）`;
+            speakEnglish('Try again!', 0.95);
+          }
+        }
+
+        function showQuizComplete() {
+          document.getElementById('quiz-banner').classList.add('hidden');
+          document.getElementById('quiz-complete-modal').classList.remove('hidden');
+          document.getElementById('quiz-final-score').textContent =
+            `${state.quizScore} / 5 顆星 ${'⭐'.repeat(state.quizScore)}`;
+          speakEnglish('Awesome job! You are a Blue Whale expert!', 0.92);
+        }
+
+        function enterExploreMode() {
+          state.mode = 'explore';
+          document.getElementById('quiz-banner').classList.add('hidden');
+          document.getElementById('quiz-complete-modal').classList.add('hidden');
+          document.getElementById('learn-card-wrap').classList.remove('hidden');
+
+          document.getElementById('btn-mode-explore').className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-sky-400 text-sky-950 shadow transition cursor-pointer';
+          document.getElementById('btn-mode-quiz').className = 'px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-sky-100 hover:bg-white/10 transition cursor-pointer';
+          selectPart(state.activeIndex, false);
+        }
+
+        // =====================================================================
+        // 8. UI BUTTON BINDINGS
+        // =====================================================================
+        document.getElementById('btn-mode-explore').addEventListener('click', () => { sfxClick(); enterExploreMode(); });
+        document.getElementById('btn-mode-quiz').addEventListener('click', () => { sfxClick(); startQuiz(); });
+        document.getElementById('btn-xray').addEventListener('click', () => { sfxClick(); setXray(!state.xray); });
+
+        document.getElementById('btn-zh-toggle').addEventListener('click', () => {
+          sfxClick();
+          state.showZh = !state.showZh;
+          document.getElementById('btn-zh-toggle').textContent = state.showZh ? '中英雙語' : '純英文挑戰';
+          document.querySelectorAll('.zh-text').forEach((el) => {
+            el.classList.toggle('hidden', !state.showZh);
+          });
+          document.getElementById('quiz-question-zh').classList.toggle('hidden', !state.showZh);
+        });
+
+        document.getElementById('btn-speak-normal').addEventListener('click', () => {
+          speakEnglish(LESSON_PARTS[state.activeIndex].en, 0.92);
+        });
+        document.getElementById('btn-speak-slow').addEventListener('click', () => {
+          speakEnglish(LESSON_PARTS[state.activeIndex].en, 0.65);
+        });
+        document.getElementById('btn-speak-sentence').addEventListener('click', () => {
+          speakEnglish(LESSON_PARTS[state.activeIndex].factEn, 0.85);
+        });
+        document.getElementById('btn-quiz-speak').addEventListener('click', () => {
+          const part = LESSON_PARTS[state.quizOrder[state.quizStep]];
+          if (part) speakEnglish(`Can you find the ${part.en}?`, 0.85);
+        });
+
+        document.getElementById('btn-prev-part').addEventListener('click', () => selectPart(state.activeIndex - 1, true));
+        document.getElementById('btn-next-part').addEventListener('click', () => selectPart(state.activeIndex + 1, true));
+        document.getElementById('btn-quiz-replay').addEventListener('click', () => { sfxClick(); startQuiz(); });
+        document.getElementById('btn-quiz-back').addEventListener('click', () => { sfxClick(); enterExploreMode(); });
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // =====================================================================
+        // 9. ANIMATION LOOP & 3D-TO-2D HOTSPOT PROJECTION
+        // =====================================================================
+        const clock = new THREE.Clock();
+        const projVec = new THREE.Vector3();
+        let swimTime = 0;
+
+        function animate() {
+          requestAnimationFrame(animate);
+          const dt = Math.min(clock.getDelta(), 0.05);
+          swimTime += dt;
+
+          // Gentle whale swimming undulation
+          const posArr = whaleGeo.attributes.position.array;
+          for (let i = 0; i < restPositions.length; i += 3) {
+            const rx = restPositions[i];
+            const ry = restPositions[i + 1];
+            const rz = restPositions[i + 2];
+            posArr[i]     = rx;
+            posArr[i + 1] = ry + getSwimOffsetY(rz, swimTime);
+            posArr[i + 2] = rz;
+          }
+          whaleGeo.attributes.position.needsUpdate = true;
+          whaleGeo.computeVertexNormals();
+
+          // Sync eyes, blowholes, barnacles & internal skeleton with swimming wave
+          for (let i = 0; i < attachedDetails.length; i++) {
+            const d = attachedDetails[i];
+            d.obj.position.y = d.baseY + getSwimOffsetY(d.z, swimTime);
+          }
+          if (skelGroup.visible) {
+            for (let i = 0; i < skelParts.length; i++) {
+              const s = skelParts[i];
+              s.obj.position.y = s.baseY + getSwimOffsetY(s.z, swimTime);
+            }
+          }
+
+          // Rising ocean bubbles
+          const bArr = bubbleGeo.attributes.position.array;
+          for (let i = 0; i < bubbleCount; i++) {
+            bArr[i * 3 + 1] += dt * 0.65;
+            if (bArr[i * 3 + 1] > 12) bArr[i * 3 + 1] = -12;
+          }
+          bubbleGeo.attributes.position.needsUpdate = true;
+
+          // Smooth camera transitions & damping
+          if (camAnim) {
+            camAnim.progress = Math.min(1, camAnim.progress + dt * 2.4);
+            const ease = 1 - Math.pow(1 - camAnim.progress, 3);
+            camCtrl.desiredTarget.lerpVectors(camAnim.sT, camAnim.eT, ease);
+            camCtrl.desiredTheta = THREE.MathUtils.lerp(camAnim.sTh, camAnim.eTh, ease);
+            camCtrl.desiredPhi = THREE.MathUtils.lerp(camAnim.sPh, camAnim.ePh, ease);
+            camCtrl.desiredRadius = THREE.MathUtils.lerp(camAnim.sR, camAnim.eR, ease);
+            if (camAnim.progress >= 1) camAnim = null;
+          }
+          const damp = 1 - Math.exp(-10 * dt);
+          camCtrl.target.lerp(camCtrl.desiredTarget, damp);
+          camCtrl.theta += (camCtrl.desiredTheta - camCtrl.theta) * damp;
+          camCtrl.phi += (camCtrl.desiredPhi - camCtrl.phi) * damp;
+          camCtrl.radius += (camCtrl.desiredRadius - camCtrl.radius) * damp;
+          applyCamera();
+
+          // Project 3D Hotspot Anchors onto 2D Screen Coordinates
+          const halfW = window.innerWidth * 0.5;
+          const halfH = window.innerHeight * 0.5;
+          LESSON_PARTS.forEach((part, idx) => {
+            const el = pinElements[idx];
+            projVec.copy(part.localAnchor);
+            projVec.y += getSwimOffsetY(part.localAnchor.z, swimTime);
+            projVec.project(camera);
+
+            if (projVec.z > 1) {
+              el.style.opacity = '0';
+              el.style.pointerEvents = 'none';
+            } else {
+              const sx = projVec.x * halfW + halfW;
+              const sy = -projVec.y * halfH + halfH;
+              el.style.left = sx + 'px';
+              el.style.top = sy + 'px';
+              el.style.opacity = '1';
+              el.style.pointerEvents = 'auto';
+            }
+          });
+
+          renderer.render(scene, camera);
+        }
+
+        // Start in Explore Mode on the first lesson item
+        updateExploreCard();
+        animate();
+      }
+    };
+  </script>
+</body>
+</html>
